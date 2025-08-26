@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Búsqueda de Palabras</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librerías para los efectos de celebración -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            background-image: url('https://www.transparenttextures.com/patterns/paper.png');
+            background-repeat: repeat;
+        }
+        .grid-container {
+            display: grid;
+            gap: 2px;
+            background-color: #d1d5db;
+            border-radius: 8px;
+            padding: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .grid-cell {
+            width: 100%;
+            padding-top: 100%; /* Para celdas cuadradas */
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #374151;
+            background-color: #fff; /* Cambio de color para simular papel */
+            border-radius: 4px;
+            user-select: none;
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        .grid-cell span {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        .grid-cell.selected {
+            background-color: #bfdbfe;
+        }
+        .grid-cell.found {
+            background-color: #6ee7b7;
+            color: #166534;
+            transition: background-color 0.4s;
+        }
+        .found-word {
+            text-decoration: line-through;
+            color: #6b7280;
+            font-style: italic;
+        }
+        @media (min-width: 640px) {
+            .grid-container {
+                width: 500px;
+                height: 500px;
+            }
+        }
+        .leaderboard-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background-color: #f3f4f6;
+            border-radius: 8px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 24px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 10px 15px rgba(0,0,0,0.2);
+            max-width: 400px;
+            width: 90%;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+<div class="bg-white p-8 rounded-2xl shadow-xl max-w-4xl w-full flex flex-col md:flex-row space-y-8 md:space-y-0 md:space-x-8" style="background-image: url('https://www.transparenttextures.com/patterns/paper.png');">
+
+    <!-- Panel de control -->
+    <div class="md:w-1/3 flex flex-col space-y-6">
+        <h1 class="text-3xl font-bold text-center text-gray-800">Búsqueda de Palabras</h1>
+        <p class="text-xs text-gray-400 text-center">ID de Usuario: <span id="user-id"></span></p>
+        
+        <div class="flex flex-col space-y-4">
+            <div>
+                <label for="language-select" class="block text-sm font-medium text-gray-700">Idioma</label>
+                <select id="language-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md shadow-sm">
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                </select>
+            </div>
+            
+            <div>
+                <label for="theme-select" class="block text-sm font-medium text-gray-700">Tema</label>
+                <select id="theme-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md shadow-sm">
+                </select>
+            </div>
+
+            <button id="new-game-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md shadow-md transition duration-300">
+                Nuevo Juego
+            </button>
+        </div>
+
+        <!-- Lista de palabras -->
+        <div>
+            <h2 class="text-xl font-semibold mt-4 mb-2 text-gray-800">Palabras a encontrar:</h2>
+            <ul id="word-list" class="list-none p-0 space-y-2 text-gray-600">
+                <!-- Las palabras se insertarán aquí por JavaScript -->
+            </ul>
+        </div>
+
+        <!-- Tabla de récords -->
+        <div class="mt-6">
+            <h2 class="text-xl font-semibold mb-2 text-gray-800">Récords:</h2>
+            <ul id="leaderboard" class="space-y-2">
+                <!-- Los récords se insertarán aquí por JavaScript -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- Tablero de juego y imágenes temáticas -->
+    <div class="md:w-2/3 flex flex-col items-center justify-center">
+        <!-- Contenedor de imágenes, se muestra solo en pantallas grandes -->
+        <div class="hidden md:flex flex-row space-x-4 mb-4" id="image-container-top"></div>
+        
+        <!-- Contenedor del temporizador y el indicador de nuevo récord -->
+        <div class="flex items-center space-x-2 mb-4">
+            <div class="text-2xl font-bold text-gray-800">
+                Tiempo: <span id="timer">00:00</span>
+            </div>
+            <span id="new-record-indicator" class="bg-yellow-400 text-yellow-800 text-sm font-semibold px-2 py-1 rounded-full hidden">
+                ¡Nuevo Récord!
+            </span>
+        </div>
+        
+        <div id="grid-container" class="grid-container w-full aspect-square">
+            <!-- Las celdas se insertarán aquí por JavaScript -->
+        </div>
+
+        <!-- Contenedor de imágenes, se muestra solo en pantallas grandes -->
+        <div class="hidden md:flex flex-row space-x-4 mt-4" id="image-container-bottom"></div>
+    </div>
+
+</div>
+
+<!-- Modal para guardar el récord -->
+<div id="save-score-modal" class="modal">
+    <div class="modal-content">
+        <h2 class="text-2xl font-bold mb-4">¡Juego Completado!</h2>
+        <p class="mb-4">Tu tiempo fue de <span id="final-time" class="font-bold"></span>.</p>
+        <p class="mb-2">Ingresa tu nombre para guardar tu récord:</p>
+        <input type="text" id="player-name-input" placeholder="Tu Nombre" class="w-full p-2 border border-gray-300 rounded-md mb-4 text-center">
+        <button id="save-score-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md shadow-md transition duration-300">
+            Guardar
+        </button>
+    </div>
+</div>
+
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, where, getDocs, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    
+    // Configuración de la aplicación y autenticación
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    let app, auth, db;
+    let userId = null;
+    let currentLeaderboard = []; // Almacena el estado actual de los récords
+    let isNewRecord = false;
+
+    // Configuración de Tone.js para el sonido de celebración
+    const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "sine" },
+        envelope: { attack: 0.05, decay: 0.1, sustain: 0.2, release: 0.4 },
+        volume: -10
+    }).toDestination();
+    
+    // Función de celebración con confeti y sonido
+    function celebrate() {
+        // Lluvia de confeti
+        confetti({
+            particleCount: 100,
+            spread: 70,
+            origin: { y: 0.6 }
+        });
+        
+        // Efecto de sonido de victoria
+        const now = Tone.now();
+        synth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "8n", now);
+        synth.triggerAttackRelease(["E4", "G4", "C5"], "8n", now + 0.1);
+        synth.triggerAttackRelease(["G4", "C5", "E5"], "8n", now + 0.2);
+    }
+    
+    const gameData = {
+        es: {
+            "animales": {
+                name: "Animales",
+                words: ["LEÓN", "TIGRE", "GATO", "PERRO", "OSO", "ZORRO", "LOBO", "PEZ", "PATO", "CERDO"],
+                images: ["https://placehold.co/100x100/A0E6FF/000000?text=LEÓN", "https://placehold.co/100x100/E8A2A2/000000?text=TIGRE", "https://placehold.co/100x100/F4D03F/000000?text=OSO", "https://placehold.co/100x100/D0F891/000000?text=ZORRO", "https://placehold.co/100x100/90EE90/000000?text=LOBO"]
+            },
+            "flores": {
+                name: "Flores",
+                words: ["ROSA", "LIRIO", "CLAVEL", "TULIPÁN", "JAZMÍN", "ORQUÍDEA", "GIRASOL", "MARGARITA", "NARCISO", "LOTO"],
+                images: ["https://placehold.co/100x100/FFB6C1/000000?text=ROSA", "https://placehold.co/100x100/F0F8FF/000000?text=LIRIO", "https://placehold.co/100x100/FFC0CB/000000?text=CLAVEL", "https://placehold.co/100x100/FF69B4/000000?text=ORQUÍDEA", "https://placehold.co/100x100/FFD700/000000?text=GIRASOL"]
+            },
+            "arte": {
+                name: "Arte",
+                words: ["PINTURA", "ESCULTURA", "MÚSICA", "DANZA", "TEATRO", "POESÍA", "CINE", "LITERATURA", "ARQUITECTURA", "DIBUJO"],
+                images: ["https://placehold.co/100x100/D3D3D3/000000?text=PINTURA", "https://placehold.co/100x100/B0C4DE/000000?text=ESCULTURA", "https://placehold.co/100x100/FFA07A/000000?text=MÚSICA", "https://placehold.co/100x100/FFFAF0/000000?text=DANZA", "https://placehold.co/100x100/CD5C5C/000000?text=TEATRO"]
+            },
+            "colores": {
+                name: "Colores",
+                words: ["ROJO", "AZUL", "VERDE", "AMARILLO", "BLANCO", "NEGRO", "NARANJA", "VIOLETA", "ROSA", "GRIS"],
+                images: ["https://placehold.co/100x100/FF0000/FFFFFF?text=ROJO", "https://placehold.co/100x100/0000FF/FFFFFF?text=AZUL", "https://placehold.co/100x100/008000/FFFFFF?text=VERDE", "https://placehold.co/100x100/FFFF00/000000?text=AMARILLO", "https://placehold.co/100x100/808080/FFFFFF?text=GRIS"]
+            }
+        },
+        en: {
+            "animals": {
+                name: "Animals",
+                words: ["LION", "TIGER", "CAT", "DOG", "BEAR", "FOX", "WOLF", "FISH", "DUCK", "PIG"],
+                images: ["https://placehold.co/100x100/FFD580/000000?text=LION", "https://placehold.co/100x100/FF7F50/000000?text=TIGER", "https://placehold.co/100x100/FFDAB9/000000?text=BEAR", "https://placehold.co/100x100/C0C0C0/000000?text=WOLF", "https://placehold.co/100x100/87CEEB/000000?text=FISH"]
+            },
+            "flowers": {
+                name: "Flowers",
+                words: ["ROSE", "LILY", "CARNATION", "TULIP", "JASMINE", "ORCHID", "SUNFLOWER", "DAISY", "NARCISSUS", "LOTUS"],
+                images: ["https://placehold.co/100x100/FF6347/FFFFFF?text=ROSE", "https://placehold.co/100x100/98FB98/000000?text=LILY", "https://placehold.co/100x100/F08080/000000?text=TULIP", "https://placehold.co/100x100/E6E6FA/000000?text=ORCHID", "https://placehold.co/100x100/FFD700/000000?text=SUNFLOWER"]
+            },
+            "art": {
+                name: "Art",
+                words: ["PAINTING", "SCULPTURE", "MUSIC", "DANCE", "THEATER", "POETRY", "CINEMA", "LITERATURE", "ARCHITECTURE", "DRAWING"],
+                images: ["https://placehold.co/100x100/A9A9A9/000000?text=PAINTING", "https://placehold.co/100x100/B0C4DE/000000?text=SCULPTURE", "https://placehold.co/100x100/FFB6C1/000000?text=MUSIC", "https://placehold.co/100x100/F5DEB3/000000?text=DANCE", "https://placehold.co/100x100/D2B48C/000000?text=POETRY"]
+            },
+            "colors": {
+                name: "Colors",
+                words: ["RED", "BLUE", "GREEN", "YELLOW", "WHITE", "BLACK", "ORANGE", "PURPLE", "PINK", "GRAY"],
+                images: ["https://placehold.co/100x100/FF0000/FFFFFF?text=RED", "https://placehold.co/100x100/0000FF/FFFFFF?text=BLUE", "https://placehold.co/100x100/008000/FFFFFF?text=GREEN", "https://placehold.co/100x100/FFFF00/000000?text=YELLOW", "https://placehold.co/100x100/808080/FFFFFF?text=GRAY"]
+            }
+        }
+    };
+
+    const gridSize = 12;
+    const gridContainer = document.getElementById('grid-container');
+    const wordListElement = document.getElementById('word-list');
+    const languageSelect = document.getElementById('language-select');
+    const themeSelect = document.getElementById('theme-select');
+    const newGameBtn = document.getElementById('new-game-btn');
+    const imageContainerTop = document.getElementById('image-container-top');
+    const imageContainerBottom = document.getElementById('image-container-bottom');
+    const timerDisplay = document.getElementById('timer');
+    const saveScoreModal = document.getElementById('save-score-modal');
+    const finalTimeDisplay = document.getElementById('final-time');
+    const playerNameInput = document.getElementById('player-name-input');
+    const saveScoreBtn = document.getElementById('save-score-btn');
+    const leaderboardList = document.getElementById('leaderboard');
+    const userIdDisplay = document.getElementById('user-id');
+    const newRecordIndicator = document.getElementById('new-record-indicator');
+
+    let currentGrid = [];
+    let currentWords = [];
+    let startCell = null;
+    let endCell = null;
+    let isMouseDown = false;
+    let foundWords = new Set();
+    let currentLanguage = 'es';
+    let startTime;
+    let timerInterval;
+    let isAuthReady = false;
+
+    // Inicializa Firebase y autentica al usuario
+    async function initFirebase() {
+        try {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            if (initialAuthToken) {
+                await signInWithCustomToken(auth, initialAuthToken);
+            } else {
+                await signInAnonymously(auth);
+            }
+
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    userId = user.uid;
+                    userIdDisplay.textContent = userId;
+                    isAuthReady = true;
+                    listenForLeaderboardUpdates();
+                } else {
+                    console.log("No user is signed in.");
+                    userId = 'anonymous';
+                    isAuthReady = true;
+                }
+            });
+
+        } catch (error) {
+            console.error("Error al inicializar Firebase o al autenticar:", error);
+        }
+    }
+    
+    // Escucha cambios en los récords de la base de datos
+    // Se ha corregido la consulta para que no necesite un índice compuesto
+    function listenForLeaderboardUpdates() {
+        if (!db || !isAuthReady) return;
+        const theme = themeSelect.value;
+        const leaderboardRef = collection(db, `artifacts/${appId}/public/data/leaderboard`);
+        
+        onSnapshot(leaderboardRef, async (snapshot) => {
+            let scores = [];
+            snapshot.forEach(doc => {
+                const data = doc.data();
+                // Filtramos y ordenamos los datos en el cliente para evitar el error de índice
+                if (data.theme === theme) {
+                    scores.push(data);
+                }
+            });
+
+            // Ordenar los resultados por tiempo de forma ascendente
+            scores.sort((a, b) => a.time_in_seconds - b.time_in_seconds);
+
+            // Tomar solo los 10 mejores resultados
+            currentLeaderboard = scores.slice(0, 10);
+            
+            renderLeaderboard(currentLeaderboard);
+        }, (error) => {
+            console.error("Error al escuchar los récords:", error);
+        });
+    }
+
+    // Guarda el récord del jugador
+    async function saveScore(playerName, timeInSeconds) {
+        if (!db || !isAuthReady) return;
+        
+        const theme = themeSelect.value;
+        const themeName = gameData[currentLanguage][theme].name;
+        
+        try {
+            await addDoc(collection(db, `artifacts/${appId}/public/data/leaderboard`), {
+                playerName,
+                time_in_seconds: timeInSeconds,
+                time_display: formatTime(timeInSeconds),
+                theme: theme,
+                themeName: themeName,
+                timestamp: new Date(),
+                userId: userId
+            });
+            console.log("Récord guardado con éxito.");
+        } catch (error) {
+            console.error("Error al guardar el récord:", error);
+        }
+    }
+    
+    // Función para llenar el select de temas
+    function populateThemeSelect(lang) {
+        themeSelect.innerHTML = '';
+        const themes = Object.keys(gameData[lang]);
+        themes.forEach(theme => {
+            const option = document.createElement('option');
+            option.value = theme;
+            option.textContent = gameData[lang][theme].name;
+            themeSelect.appendChild(option);
+        });
+    }
+
+    // Función para obtener una letra aleatoria
+    function getRandomLetter() {
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        return alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+
+    // Función para crear una cuadrícula vacía
+    function createGrid() {
+        return Array.from({ length: gridSize }, () => Array(gridSize).fill(''));
+    }
+
+    // Función para generar la cuadrícula del juego
+    function generateGrid() {
+        const theme = themeSelect.value;
+        const wordsToPlace = [...gameData[currentLanguage][theme].words];
+        
+        wordsToPlace.sort((a, b) => b.length - a.length);
+
+        currentGrid = createGrid();
+        let placedWords = [];
+
+        wordsToPlace.forEach(word => {
+            let placed = false;
+            let attempts = 0;
+            while (!placed && attempts < 100) {
+                const direction = Math.floor(Math.random() * 8);
+                const row = Math.floor(Math.random() * gridSize);
+                const col = Math.floor(Math.random() * gridSize);
+
+                if (placeWord(word, row, col, direction)) {
+                    placedWords.push(word);
+                    placed = true;
+                }
+                attempts++;
+            }
+        });
+        currentWords = placedWords;
+
+        for (let r = 0; r < gridSize; r++) {
+            for (let c = 0; c < gridSize; c++) {
+                if (currentGrid[r][c] === '') {
+                    currentGrid[r][c] = getRandomLetter();
+                }
+            }
+        }
+    }
+
+    // Función para colocar una palabra en la cuadrícula
+    function placeWord(word, row, col, direction) {
+        const directions = [
+            [0, 1], [1, 1], [1, 0], [1, -1],
+            [0, -1], [-1, -1], [-1, 0], [-1, 1]
+        ];
+        const [dr, dc] = directions[direction];
+        const wordLength = word.length;
+
+        if (row + dr * (wordLength - 1) >= gridSize || row + dr * (wordLength - 1) < 0 ||
+            col + dc * (wordLength - 1) >= gridSize || col + dc * (wordLength - 1) < 0) {
+            return false;
+        }
+
+        for (let i = 0; i < wordLength; i++) {
+            const r = row + i * dr;
+            const c = col + i * dc;
+            if (currentGrid[r][c] !== '' && currentGrid[r][c] !== word[i]) {
+                return false;
+            }
+        }
+
+        for (let i = 0; i < wordLength; i++) {
+            const r = row + i * dr;
+            const c = col + i * dc;
+            currentGrid[r][c] = word[i];
+        }
+        return true;
+    }
+
+    // Función para renderizar la cuadrícula en el DOM
+    function renderGrid() {
+        gridContainer.innerHTML = '';
+        gridContainer.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+
+        for (let r = 0; r < gridSize; r++) {
+            for (let c = 0; c < gridSize; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                cell.dataset.row = r;
+                cell.dataset.col = c;
+                
+                const span = document.createElement('span');
+                span.textContent = currentGrid[r][c];
+                cell.appendChild(span);
+                gridContainer.appendChild(cell);
+            }
+        }
+    }
+
+    // Función para renderizar la lista de palabras
+    function renderWordList() {
+        wordListElement.innerHTML = '';
+        currentWords.forEach(word => {
+            const li = document.createElement('li');
+            li.id = `word-${word}`;
+            li.textContent = word;
+            if (foundWords.has(word)) {
+                li.classList.add('found-word');
+            }
+            wordListElement.appendChild(li);
+        });
+    }
+
+    // Función para mostrar las imágenes del tema
+    function renderThemeImages() {
+        imageContainerTop.innerHTML = '';
+        imageContainerBottom.innerHTML = '';
+        const images = gameData[currentLanguage][themeSelect.value].images;
+
+        const half = Math.ceil(images.length / 2);
+        const topImages = images.slice(0, half);
+        const bottomImages = images.slice(half);
+
+        topImages.forEach(src => {
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = '';
+            img.className = 'w-20 h-20 rounded-md shadow-md';
+            imageContainerTop.appendChild(img);
+        });
+
+        bottomImages.forEach(src => {
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = '';
+            img.className = 'w-20 h-20 rounded-md shadow-md';
+            imageContainerBottom.appendChild(img);
+        });
+    }
+
+    // Función para renderizar la tabla de récords
+    function renderLeaderboard(scores) {
+        leaderboardList.innerHTML = '';
+        if (scores.length === 0) {
+            leaderboardList.innerHTML = '<li class="text-center text-gray-500">No hay récords para este tema.</li>';
+            return;
+        }
+        scores.forEach((score, index) => {
+            const li = document.createElement('li');
+            li.className = 'leaderboard-item';
+            li.innerHTML = `
+                <span class="font-bold text-gray-700">${index + 1}. ${score.playerName}</span>
+                <span class="text-gray-600">${score.time_display}</span>
+            `;
+            leaderboardList.appendChild(li);
+        });
+    }
+    
+    // Formatea el tiempo en minutos y segundos (MM:SS)
+    function formatTime(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = seconds % 60;
+        const formattedMinutes = String(minutes).padStart(2, '0');
+        const formattedSeconds = String(remainingSeconds).padStart(2, '0');
+        return `${formattedMinutes}:${formattedSeconds}`;
+    }
+
+    // Inicia el temporizador
+    function startTimer() {
+        clearInterval(timerInterval);
+        newRecordIndicator.classList.add('hidden'); // Oculta el indicador
+        startTime = Date.now();
+        timerDisplay.textContent = formatTime(0);
+        timerInterval = setInterval(() => {
+            const elapsedTime = Math.floor((Date.now() - startTime) / 1000);
+            timerDisplay.textContent = formatTime(elapsedTime);
+        }, 1000);
+    }
+
+    // Detiene el temporizador y muestra el modal
+    function stopTimer() {
+        clearInterval(timerInterval);
+        const finalTime = Math.floor((Date.now() - startTime) / 1000);
+        finalTimeDisplay.textContent = formatTime(finalTime);
+        
+        // Verifica si es un nuevo récord
+        isNewRecord = currentLeaderboard.length < 10 || finalTime < currentLeaderboard[currentLeaderboard.length - 1].time_in_seconds;
+
+        if (isNewRecord) {
+            newRecordIndicator.classList.remove('hidden');
+            celebrate();
+        }
+
+        saveScoreModal.style.display = 'flex';
+        playerNameInput.focus();
+
+        saveScoreBtn.onclick = () => {
+            const playerName = playerNameInput.value || 'Anónimo';
+            saveScore(playerName, finalTime);
+            saveScoreModal.style.display = 'none';
+        };
+    }
+
+    // Función para iniciar un nuevo juego
+    function startNewGame() {
+        foundWords.clear();
+        isMouseDown = false;
+        startCell = null;
+        endCell = null;
+        generateGrid();
+        renderGrid();
+        renderWordList();
+        renderThemeImages();
+        startTimer();
+        listenForLeaderboardUpdates();
+    }
+
+    // Event listeners para la interactividad
+    gridContainer.addEventListener('mousedown', (e) => {
+        isMouseDown = true;
+        const targetCell = e.target.closest('.grid-cell');
+        if (targetCell) {
+            startCell = { row: parseInt(targetCell.dataset.row), col: parseInt(targetCell.dataset.col) };
+            highlightCells();
+        }
+    });
+
+    gridContainer.addEventListener('mouseup', () => {
+        if (isMouseDown) {
+            isMouseDown = false;
+            checkWord();
+            clearHighlights();
+        }
+    });
+
+    gridContainer.addEventListener('mouseover', (e) => {
+        if (isMouseDown) {
+            const targetCell = e.target.closest('.grid-cell');
+            if (targetCell) {
+                endCell = { row: parseInt(targetCell.dataset.row), col: parseInt(targetCell.dataset.col) };
+                highlightCells();
+            }
+        }
+    });
+
+    // Función para resaltar las celdas seleccionadas
+    function highlightCells() {
+        const cells = gridContainer.querySelectorAll('.grid-cell');
+        cells.forEach(cell => cell.classList.remove('selected'));
+
+        if (!startCell || !endCell) return;
+
+        const [startR, startC] = [startCell.row, startCell.col];
+        const [endR, endC] = [endCell.row, endCell.col];
+
+        const path = getPath(startR, startC, endR, endC);
+        path.forEach(pos => {
+            const cell = gridContainer.querySelector(`[data-row="${pos.row}"][data-col="${pos.col}"]`);
+            if (cell) {
+                cell.classList.add('selected');
+            }
+        });
+    }
+
+    // Función para obtener el camino entre dos celdas
+    function getPath(startR, startC, endR, endC) {
+        const path = [];
+        const dx = Math.sign(endC - startC);
+        const dy = Math.sign(endR - startR);
+        let currentC = startC;
+        let currentR = startR;
+
+        while (true) {
+            path.push({ row: currentR, col: currentC });
+            if (currentR === endR && currentC === endC) break;
+            if (currentR !== endR) currentR += dy;
+            if (currentC !== endC) currentC += dx;
+        }
+        return path;
+    }
+
+    // Función para comprobar si la palabra es correcta
+    function checkWord() {
+        if (!startCell || !endCell) return;
+
+        const path = getPath(startCell.row, startCell.col, endCell.row, endCell.col);
+        let word = '';
+        path.forEach(pos => word += currentGrid[pos.row][pos.col]);
+        
+        const reversedWord = word.split('').reverse().join('');
+
+        if (currentWords.includes(word) && !foundWords.has(word)) {
+            markWordAsFound(word, path);
+        } else if (currentWords.includes(reversedWord) && !foundWords.has(reversedWord)) {
+            markWordAsFound(reversedWord, path);
+        }
+    }
+
+    // Función para marcar una palabra como encontrada
+    function markWordAsFound(word, path) {
+        foundWords.add(word);
+        const wordLi = document.getElementById(`word-${word}`);
+        if (wordLi) {
+            wordLi.classList.add('found-word');
+        }
+        path.forEach(pos => {
+            const cell = gridContainer.querySelector(`[data-row="${pos.row}"][data-col="${pos.col}"]`);
+            if (cell) {
+                cell.classList.add('found');
+            }
+        });
+
+        if (foundWords.size === currentWords.length) {
+            stopTimer();
+        }
+    }
+
+    // Función para limpiar los resaltados
+    function clearHighlights() {
+        const cells = gridContainer.querySelectorAll('.grid-cell');
+        cells.forEach(cell => cell.classList.remove('selected'));
+        startCell = null;
+        endCell = null;
+    }
+
+    // Evento para el botón de nuevo juego
+    newGameBtn.addEventListener('click', startNewGame);
+
+    // Evento para el cambio de idioma
+    languageSelect.addEventListener('change', (e) => {
+        currentLanguage = e.target.value;
+        populateThemeSelect(currentLanguage);
+        startNewGame();
+    });
+
+    // Evento para el cambio de tema
+    themeSelect.addEventListener('change', () => {
+        startNewGame();
+    });
+
+    // Iniciar el juego por primera vez
+    window.onload = function() {
+        initFirebase();
+        populateThemeSelect(currentLanguage);
+        startNewGame();
+    };
+</script>
+
+</body>
+</html>
